@@ -1,0 +1,262 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Сапёр</title>
+    <link rel="stylesheet" href="09909090.css">
+</head>
+<body>
+
+    <div class="game">
+        <h1>💣 Сапёр</h1>
+
+        <div class="info">
+            <span>💣 Мин: <b id="mines">15</b></span>
+            <button id="restart">😊 Заново</button>
+            <span>⏱️ <b id="timer">0</b></span>
+        </div>
+
+        <div id="board"></div>
+
+        <p id="message">Найди все безопасные клетки!</p>
+        <p class="hint">ЛКМ — открыть клетку | ПКМ — поставить флажок</p>
+    </div>
+
+    <script>
+        const size = 10;
+        const mineCount = 15;
+
+        let board = [];
+        let gameOver = false;
+        let flags = 0;
+        let seconds = 0;
+        let timerInterval = null;
+        let started = false;
+
+        const boardElement = document.getElementById("board");
+        const message = document.getElementById("message");
+
+        function startGame() {
+            board = [];
+            gameOver = false;
+            flags = 0;
+            seconds = 0;
+            started = false;
+
+            clearInterval(timerInterval);
+            document.getElementById("timer").textContent = 0;
+            document.getElementById("mines").textContent = mineCount;
+
+            message.textContent = "Найди все безопасные клетки!";
+            boardElement.innerHTML = "";
+
+            for (let r = 0; r < size; r++) {
+                board[r] = [];
+
+                for (let c = 0; c < size; c++) {
+                    board[r][c] = {
+                        mine: false,
+                        opened: false,
+                        flagged: false,
+                        number: 0
+                    };
+                }
+            }
+
+            let placed = 0;
+
+            while (placed < mineCount) {
+                let r = Math.floor(Math.random() * size);
+                let c = Math.floor(Math.random() * size);
+
+                if (!board[r][c].mine) {
+                    board[r][c].mine = true;
+                    placed++;
+                }
+            }
+
+            for (let r = 0; r < size; r++) {
+                for (let c = 0; c < size; c++) {
+                    if (!board[r][c].mine) {
+                        board[r][c].number = countMines(r, c);
+                    }
+                }
+            }
+
+            renderBoard();
+        }
+
+        function countMines(r, c) {
+            let count = 0;
+
+            for (let dr = -1; dr <= 1; dr++) {
+                for (let dc = -1; dc <= 1; dc++) {
+                    let nr = r + dr;
+                    let nc = c + dc;
+
+                    if (
+                        nr >= 0 && nr < size &&
+                        nc >= 0 && nc < size &&
+                        board[nr][nc].mine
+                    ) {
+                        count++;
+                    }
+                }
+            }
+
+            return count;
+        }
+
+        function renderBoard() {
+            boardElement.innerHTML = "";
+
+            for (let r = 0; r < size; r++) {
+                for (let c = 0; c < size; c++) {
+                    let cell = document.createElement("div");
+                    cell.className = "cell";
+
+                    const data = board[r][c];
+
+                    if (data.opened) {
+                        cell.classList.add("opened");
+
+                        if (data.mine) {
+                            cell.textContent = "💣";
+                            cell.classList.add("mine");
+                        } else if (data.number > 0) {
+                            cell.textContent = data.number;
+                            cell.classList.add("n" + data.number);
+                        }
+                    } else if (data.flagged) {
+                        cell.textContent = "🚩";
+                    }
+
+                    cell.addEventListener("click", () => openCell(r, c));
+
+                    cell.addEventListener("contextmenu", (e) => {
+                        e.preventDefault();
+                        toggleFlag(r, c);
+                    });
+
+                    boardElement.appendChild(cell);
+                }
+            }
+        }
+
+        function startTimer() {
+            if (started) return;
+
+            started = true;
+
+            timerInterval = setInterval(() => {
+                seconds++;
+                document.getElementById("timer").textContent = seconds;
+            }, 1000);
+        }
+
+        function openCell(r, c) {
+            if (gameOver) return;
+
+            let cell = board[r][c];
+
+            if (cell.opened || cell.flagged) return;
+
+            startTimer();
+
+            cell.opened = true;
+
+            if (cell.mine) {
+                loseGame();
+                return;
+            }
+
+            if (cell.number === 0) {
+                openNearby(r, c);
+            }
+
+            renderBoard();
+            checkWin();
+        }
+
+        function openNearby(r, c) {
+            for (let dr = -1; dr <= 1; dr++) {
+                for (let dc = -1; dc <= 1; dc++) {
+                    let nr = r + dr;
+                    let nc = c + dc;
+
+                    if (
+                        nr >= 0 && nr < size &&
+                        nc >= 0 && nc < size
+                    ) {
+                        let cell = board[nr][nc];
+
+                        if (!cell.opened && !cell.mine && !cell.flagged) {
+                            cell.opened = true;
+
+                            if (cell.number === 0) {
+                                openNearby(nr, nc);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        function toggleFlag(r, c) {
+            if (gameOver) return;
+
+            let cell = board[r][c];
+
+            if (cell.opened) return;
+
+            if (!cell.flagged && flags >= mineCount) return;
+
+            cell.flagged = !cell.flagged;
+            flags += cell.flagged ? 1 : -1;
+
+            document.getElementById("mines").textContent =
+                mineCount - flags;
+
+            renderBoard();
+        }
+
+        function loseGame() {
+            gameOver = true;
+            clearInterval(timerInterval);
+
+            board.forEach(row => {
+                row.forEach(cell => {
+                    if (cell.mine) cell.opened = true;
+                });
+            });
+
+            renderBoard();
+            message.textContent = "💥 Ты проиграл! Попробуй ещё раз.";
+        }
+
+        function checkWin() {
+            let opened = 0;
+
+            board.forEach(row => {
+                row.forEach(cell => {
+                    if (cell.opened && !cell.mine) opened++;
+                });
+            });
+
+            if (opened === size * size - mineCount) {
+                gameOver = true;
+                clearInterval(timerInterval);
+                message.textContent = "🎉 Поздравляем! Ты выиграл!";
+            }
+        }
+
+        document.getElementById("restart")
+            .addEventListener("click", startGame);
+
+        startGame();
+    </script>
+
+</body>
+</html>
